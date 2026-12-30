@@ -1,0 +1,94 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>My kitchen macros</title>
+<meta name="claude:search" content="A home cooking calorie and macro calculator. Save ingredients from your own labels, open a dish to get its ingredient checklist, type the weights used and see totals per serving.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* layout: dish, weights table, totals, then ingredient editor */
+:root{--bg:#f7f5f9;--card:#fff;--fg:#241d2b;--mute:#685f72;--line:#ddd6e4;--accent:#7a3e9d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17121c;--card:#211a28;--fg:#eee9f2;--mute:#b0a6ba;--line:#3a3044;--accent:#d29cf0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#17121c;--card:#211a28;--fg:#eee9f2;--mute:#b0a6ba;--line:#3a3044;--accent:#d29cf0;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:620px;margin:0 auto;padding-block:24px}
+h1{margin:0;font-size:28px}h2{font-size:17px;margin:28px 0 8px}p{color:var(--mute);margin:6px 0 12px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;align-items:end}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute);min-width:0}
+input,button{font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);min-width:0}
+button{cursor:pointer;color:var(--accent);font-weight:600}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+.r input{width:90px}nav{display:flex;gap:8px;margin:12px 0}nav button[aria-pressed="true"]{background:var(--accent);color:var(--bg)}.r span{min-width:0;overflow-wrap:anywhere}
+#tot{font-size:18px;color:var(--accent);font-weight:600;margin:14px 0}
+</style>
+<main>
+<h1>My kitchen macros</h1>
+<p>Log your ingredients once, then just type weights when you cook.</p>
+<nav><button id="tc" aria-pressed="true">Cook</button><button id="ti" aria-pressed="false">Ingredients</button></nav>
+<section id="cook">
+<div class="g">
+<label>Dish<input id="dish" list="dl" value="Mac and cheese"></label>
+<datalist id="dl"></datalist>
+<button id="open">Open dish</button>
+<label>Servings made<input id="serv" type="number" min="1" value="2"></label>
+</div>
+<h2 id="name"></h2>
+<p>Enter grams used. Blank ingredients aren't counted.</p>
+<div id="rows"></div>
+<div class="g" style="margin-top:10px"><label>Missing something?<input id="extra" list="il" placeholder="Ingredient name"></label><button id="addx">Add to this dish</button></div>
+<div id="tot" aria-live="polite"></div>
+</section>
+<section id="ings" hidden>
+<h2>Ingredients, values per 100 g</h2>
+<p>Copy them from the packet. If it lists a serving size, convert to 100 g first.</p>
+<div class="g">
+<label>Ingredient and brand<input id="n" list="il" placeholder="Prima brand plain flour"></label><datalist id="il"></datalist>
+<label>kcal<input id="c" type="number" min="0" step="any"></label>
+<label>Fat g<input id="f" type="number" min="0" step="any"></label>
+<label>Protein g<input id="pr" type="number" min="0" step="any"></label>
+<label>Carbs g<input id="cb" type="number" min="0" step="any"></label>
+<button id="savei">Save ingredient</button>
+</div>
+<div id="mine"></div>
+</section>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let S={ing:{"prima brand plain flour":[361,11,72,1]},
+dish:{"mac and cheese":["macaroni","cheddar","milk","butter","prima brand plain flour"],"fried rice":["cooked rice","egg","cooking oil","soy sauce"],"pancakes":["prima brand plain flour","egg","milk","butter"]}};
+try{const x=JSON.parse(localStorage.getItem("mk2"));if(x&&x.ing&&x.dish)S=x}catch(e){}
+const W={}; // weights are for this cook only, never saved
+const save=()=>{try{localStorage.setItem("mk2",JSON.stringify(S))}catch(e){}};
+const key=s=>s.trim().toLowerCase().replace(/\s+/g," ");
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+let cur="mac and cheese";
+function lists(){for(const [id,o] of [["dl",S.dish],["il",S.ing]])$(id).replaceChildren(...Object.keys(o).map(k=>new Option(k,k)))}
+function total(){
+ const w=W[cur]||{},t=[0,0,0,0],miss=[];
+ for(const i of S.dish[cur]){const g=+w[i]||0;if(g<=0)continue;if(!has(S.ing,i)){miss.push(i);continue}S.ing[i].forEach((v,j)=>t[j]+=v*g/100)}
+ const s=Math.max(1,+$("serv").value||1),f=a=>`${Math.round(a[0])} kcal, protein ${a[1].toFixed(1)} g, carbs ${a[2].toFixed(1)} g, fat ${a[3].toFixed(1)} g`;
+ $("tot").textContent=`Per serving: ${f(t.map(v=>v/s))}. Whole dish: ${f(t)}.`+(miss.length?` Not counted yet, add values below for: ${miss.join("; ")}.`:"");
+}
+function draw(){
+ $("name").textContent=cur;const w=W[cur]||(W[cur]={});
+ $("rows").replaceChildren(...S.dish[cur].map(i=>{const d=document.createElement("div"),s=document.createElement("span"),e=document.createElement("input");
+  d.className="r";s.textContent=i+(has(S.ing,i)?"":" (no values yet)");e.type="number";e.min=0;e.step="any";e.placeholder="g";e.setAttribute("aria-label",i+" grams");e.value=w[i]??"";
+  e.oninput=()=>{w[i]=e.value;total()};d.append(s,e);return d}));
+ if(!S.dish[cur].length)$("rows").textContent="New dish. Add its ingredients below and they'll be remembered.";
+ lists();total();mine();
+}
+function mine(){
+ $("mine").replaceChildren(...Object.entries(S.ing).map(([k,v])=>{const d=document.createElement("div"),s=document.createElement("span"),b=document.createElement("button");
+  d.className="r";s.textContent=`${k}: ${v[0]} kcal, ${v[3]} g fat, ${v[1]} g protein, ${v[2]} g carbs`;b.textContent="Remove";b.onclick=()=>{delete S.ing[k];save();draw()};d.append(s,b);return d}));
+}
+function tab(c){$("cook").hidden=!c;$("ings").hidden=c;$("tc").setAttribute("aria-pressed",c);$("ti").setAttribute("aria-pressed",!c);$("msg").textContent=""}
+$("tc").onclick=()=>tab(true);$("ti").onclick=()=>tab(false);
+$("open").onclick=()=>{const k=key($("dish").value);if(!k||k=="__proto__")return;if(!has(S.dish,k))S.dish[k]=[];cur=k;save();draw()};
+$("addx").onclick=()=>{const k=key($("extra").value);if(!k||k=="__proto__")return;if(!S.dish[cur].includes(k))S.dish[cur].push(k);$("extra").value="";save();draw()};
+$("savei").onclick=()=>{const k=key($("n").value),v=["c","pr","cb","f"].map(i=>$(i).value);
+ if(!k||k=="__proto__"||v.some(x=>x===""||!(+x>=0))){$("msg").textContent="Enter a name and all four values (0 is fine).";return}
+ S.ing[k]=v.map(Number);save();draw();$("msg").textContent=`Saved ${k}.`};
+$("n").onchange=()=>{const k=key($("n").value),v=has(S.ing,k)?S.ing[k]:["","","",""];["c","pr","cb","f"].forEach((i,j)=>$(i).value=v[j])};
+$("serv").oninput=total;
+draw();
+</script>
+
+</body></html>
